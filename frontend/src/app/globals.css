@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+}
+
+.dark {
+  --background: #0a0e14;
+  --foreground: #e2e8f0;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.light body {
+  @apply bg-slate-50 text-slate-900;
+}
+
+.light .bg-terminal-bg {
+  @apply bg-slate-50;
+}
+.light .bg-terminal-panel {
+  @apply bg-white border-slate-200;
+}
+.light .border-terminal-border {
+  @apply border-slate-200;
+}
+.light .text-terminal-text {
+  @apply text-slate-900;
+}
+.light .text-terminal-muted {
+  @apply text-slate-500;
+}

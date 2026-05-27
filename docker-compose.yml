@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: disclosure
+      POSTGRES_PASSWORD: disclosure
+      POSTGRES_DB: disclosuretrack
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U disclosure -d disclosuretrack"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://disclosure:disclosure@db:5432/disclosuretrack
+      CORS_ORIGINS: http://localhost:3000
+      ENVIRONMENT: development
+      SEC_USER_AGENT: DisclosureTrack/1.0 (dev@disclosuretrack.local)
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "python -m scripts.seed &&
+      python -m scripts.sync_live --source house --limit 75 || true &&
+      uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        API_URL: http://backend:8000/api/v1
+    ports:
+      - "3000:3000"
+    environment:
+      # Server-side fetch inside Docker network
+      API_URL: http://backend:8000/api/v1
+      # Browser fetch from your machine
+      NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,0 +1,15 @@
+node_modules/
+.next/
+__pycache__/
+*.py[cod]
+.env
+.env.local
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+pgdata/
+.DS_Store
+*.log
