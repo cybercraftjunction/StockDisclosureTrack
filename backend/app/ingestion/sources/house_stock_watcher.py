@@ -79,10 +79,22 @@ class HouseStockWatcherSource:
     def fetch_transactions(self, limit: int | None = None) -> list[dict]:
         self._throttle()
         headers = {"User-Agent": self.user_agent, "Accept": "application/json"}
-        with httpx.Client(timeout=120.0, headers=headers, follow_redirects=True) as client:
-            resp = client.get(self.url)
-            resp.raise_for_status()
-            rows = resp.json()
+        try:
+            with httpx.Client(timeout=120.0, headers=headers, follow_redirects=True) as client:
+                resp = client.get(self.url)
+                resp.raise_for_status()
+                rows = resp.json()
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status in (401, 403, 404):
+                logger.warning(
+                    "House Stock Watcher fetch failed with HTTP %s for %s; "
+                    "treating as empty result so the rest of the pipeline can continue.",
+                    status,
+                    self.url,
+                )
+                return []
+            raise
         if not isinstance(rows, list):
             logger.error("Unexpected House JSON shape: %s", type(rows))
             return []
