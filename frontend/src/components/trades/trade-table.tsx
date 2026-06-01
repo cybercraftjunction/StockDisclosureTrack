@@ -1,44 +1,84 @@
 import Link from "next/link";
 import { Trade, formatCurrency } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
+import { LagBar } from "@/components/ui/lag-bar";
+import { sectorColor } from "@/lib/sector-colors";
+
+function txBadgeVariant(type: string): "buy" | "sell" | "neutral" {
+  if (type === "buy") return "buy";
+  if (type === "sell" || type === "partial_sale") return "sell";
+  return "neutral";
+}
+
+function SectorLabel({ sector }: { sector: string }) {
+  const color = sectorColor(sector);
+  return (
+    <div className="mt-0.5 flex max-w-[180px] items-center gap-1 truncate font-sans text-2xs text-terminal-muted">
+      <span
+        className="h-1.5 w-1.5 shrink-0 rounded-full"
+        style={{ backgroundColor: color }}
+        aria-hidden
+      />
+      <span className="truncate">{sector}</span>
+    </div>
+  );
+}
 
 export function TradeTable({ trades }: { trades: Trade[] }) {
   if (!trades.length) {
-    return <p className="text-sm text-terminal-muted py-8 text-center">No trades found.</p>;
+    return (
+      <div className="flex flex-col items-center justify-center py-12 text-center">
+        <p className="text-sm font-medium text-terminal-text">No trades found</p>
+        <p className="mt-1 text-xs text-terminal-muted">
+          Adjust filters or check back after the next sync.
+        </p>
+      </div>
+    );
   }
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs font-mono">
+    <div className="overflow-x-auto -mx-1 px-1">
+      <table className="dt-data-table w-full min-w-[680px] text-xs">
         <thead>
-          <tr className="text-terminal-muted border-b border-terminal-border text-left">
+          <tr className="text-left">
             <th className="py-2 pr-4">Person</th>
             <th className="py-2 pr-4">Ticker</th>
             <th className="py-2 pr-4">Type</th>
-            <th className="py-2 pr-4">Est. Value</th>
-            <th className="py-2 pr-4">Tx Date</th>
+            <th className="py-2 pr-4 text-right">Est. Value</th>
+            <th className="py-2 pr-4">Executed</th>
             <th className="py-2 pr-4">Disclosed</th>
-            <th className="py-2">Lag</th>
+            <th className="py-2 text-right">Lag</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="font-mono">
           {trades.map((t) => (
-            <tr key={t.id} className="border-b border-terminal-border/50 hover:bg-white/5">
-              <td className="py-2.5 pr-4">
-                <Link href={`/people/${t.individual_slug}`} className="text-terminal-accent hover:underline">
+            <tr key={t.id}>
+              <td>
+                <Link
+                  href={`/people/${t.individual_slug}`}
+                  className="font-sans text-sm font-medium text-terminal-accent hover:underline transition-all duration-300 hover:text-terminal-accent/80"
+                >
                   {t.individual_name}
                 </Link>
-                <div className="text-[10px] text-terminal-muted">{t.organization}</div>
+                {t.organization && (
+                  <div className="mt-0.5 max-w-[180px] truncate font-sans text-2xs text-terminal-muted">
+                    {t.organization}
+                  </div>
+                )}
               </td>
-              <td className="py-2.5 pr-4 font-semibold">{t.ticker}</td>
-              <td className="py-2.5 pr-4">
-                <Badge variant={t.transaction_type === "buy" ? "buy" : "sell"}>
-                  {t.transaction_type}
-                </Badge>
+              <td>
+                <span className="dt-ticker neon-glow rounded px-1 transition-all duration-300 hover:shadow-neon-accent-strong">{t.ticker}</span>
+                {t.sector && <SectorLabel sector={t.sector} />}
               </td>
-              <td className="py-2.5 pr-4">{formatCurrency(t.estimated_value)}</td>
-              <td className="py-2.5 pr-4 text-terminal-muted">{t.transaction_date}</td>
-              <td className="py-2.5 pr-4">{t.disclosure_date}</td>
-              <td className="py-2.5">{t.disclosure_lag_days ?? "—"}d</td>
+              <td>
+                <Badge variant={txBadgeVariant(t.transaction_type)}>{t.transaction_type}</Badge>
+              </td>
+              <td className="text-right tabular-nums">{formatCurrency(t.estimated_value)}</td>
+              <td className="text-terminal-text-secondary tabular-nums">{t.transaction_date}</td>
+              <td className="tabular-nums">{t.disclosure_date}</td>
+              <td className="text-right">
+                <LagBar days={t.disclosure_lag_days} />
+              </td>
             </tr>
           ))}
         </tbody>

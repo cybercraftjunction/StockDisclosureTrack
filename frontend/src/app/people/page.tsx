@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
 import { getIndividuals, formatPct } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -17,52 +20,46 @@ export default async function PeoplePage({
   });
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Tracked Individuals</h1>
-        <p className="text-sm text-terminal-muted">Politicians and corporate insiders</p>
-      </div>
+    <div className="dt-page">
+      <PageHeader
+        title="Tracked Individuals"
+        description="Politicians and corporate insiders in the disclosure dataset"
+        meta={`${people.length} profiles`}
+      />
 
       <Card>
-        <form className="flex gap-3 mb-4" method="get">
-          <input
-            name="search"
-            placeholder="Search..."
-            defaultValue={params.search}
-            className="flex-1 bg-terminal-bg border border-terminal-border rounded px-3 py-2 text-xs"
-          />
-          <select
-            name="person_type"
-            defaultValue={params.person_type ?? ""}
-            className="bg-terminal-bg border border-terminal-border rounded px-3 py-2 text-xs"
-          >
-            <option value="">All</option>
+        <form className="dt-filter-bar mb-4 flex flex-col sm:flex-row" method="get">
+          <Input name="search" placeholder="Search by name…" defaultValue={params.search} className="flex-1" />
+          <Select name="person_type" defaultValue={params.person_type ?? ""} className="sm:w-40">
+            <option value="">All types</option>
             <option value="politician">Politicians</option>
             <option value="insider">Insiders</option>
-          </select>
-          <button type="submit" className="bg-terminal-accent text-white rounded px-4 py-2 text-xs">
-            Search
-          </button>
+          </Select>
+          <Button type="submit">Search</Button>
         </form>
-        <div className="grid md:grid-cols-2 gap-4">
+
+        <div className="grid gap-3 sm:grid-cols-2">
           {people.map((p) => (
             <Link
               key={p.slug}
               href={`/people/${p.slug}`}
-              className="block p-4 rounded border border-terminal-border hover:border-terminal-accent/50 transition-colors"
+              className=              "group block rounded-dt-lg border border-terminal-border bg-terminal-bg/30 p-4 transition-all duration-300 hover:border-terminal-accent/40 hover:bg-terminal-accent-muted/20 hover:shadow-neon-accent"
             >
-              <div className="flex justify-between items-start">
-                <div>
-                  <h3 className="font-medium">{p.full_name}</h3>
-                  <p className="text-xs text-terminal-muted mt-1">
-                    {p.title} · {p.organization?.name}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="truncate font-medium text-terminal-text group-hover:text-terminal-accent">
+                    {p.full_name}
+                  </h3>
+                  <p className="mt-1 truncate text-xs text-terminal-muted">
+                    {p.title}
+                    {p.organization?.name && ` · ${p.organization.name}`}
                   </p>
                 </div>
                 <Badge variant={p.person_type === "politician" ? "politician" : "insider"}>
                   {p.person_type}
                 </Badge>
               </div>
-              <div className="flex gap-4 mt-3 text-[10px] font-mono text-terminal-muted">
+              <div className="mt-3 flex flex-wrap gap-3 text-2xs font-mono text-terminal-muted">
                 {p.transparency_score != null && (
                   <span>Transparency {Number(p.transparency_score).toFixed(0)}</span>
                 )}

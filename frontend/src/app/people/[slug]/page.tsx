@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/card";
+import { KpiStat } from "@/components/ui/kpi-stat";
 import { TradeTable } from "@/components/trades/trade-table";
 import { AllocationChart } from "@/components/charts/allocation-chart";
 import { Badge } from "@/components/ui/badge";
 import { getIndividual, getIndividualTrades, formatPct } from "@/lib/api";
+import { sectorColor } from "@/lib/sector-colors";
 
 export const dynamic = "force-dynamic";
 
@@ -25,74 +27,86 @@ export default async function ProfilePage({ params }: { params: Promise<{ slug: 
     })) ?? [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-semibold">{person.full_name}</h1>
-            <Badge variant={person.person_type === "politician" ? "politician" : "insider"}>
-              {person.person_type}
-            </Badge>
-          </div>
-          <p className="text-sm text-terminal-muted mt-1">
-            {person.title}
-            {person.party && ` · ${person.party}`}
-            {person.state && ` · ${person.state}`}
-            {person.organization && ` · ${person.organization.name}`}
-          </p>
-          {person.bio && <p className="text-sm mt-3 max-w-2xl text-terminal-muted">{person.bio}</p>}
+    <div className="dt-page">
+      <header className="space-y-3 animate-fade-in">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight transition-all duration-300 hover:text-glow">{person.full_name}</h1>
+          <Badge variant={person.person_type === "politician" ? "politician" : "insider"}>
+            {person.person_type}
+          </Badge>
         </div>
-      </div>
+        <p className="text-sm text-terminal-text-secondary">
+          {person.title}
+          {person.party && ` · ${person.party}`}
+          {person.state && ` · ${person.state}`}
+          {person.organization && ` · ${person.organization.name}`}
+        </p>
+        {person.bio && (
+          <p className="max-w-2xl text-sm leading-relaxed text-terminal-muted">{person.bio}</p>
+        )}
+      </header>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card title="Trades">
-          <p className="text-xl font-mono font-semibold">{person.trade_count ?? 0}</p>
-        </Card>
-        <Card title="Transparency">
-          <p className="text-xl font-mono font-semibold text-terminal-green">
-            {person.transparency_score != null
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="stagger-1"><KpiStat label="Trades" value={person.trade_count ?? 0} /></div>
+        <div className="stagger-2"><KpiStat
+          label="Transparency"
+          value={
+            person.transparency_score != null
               ? Number(person.transparency_score).toFixed(0)
-              : "—"}
-          </p>
-        </Card>
-        <Card title="Win Rate">
-          <p className="text-xl font-mono font-semibold">{formatPct(person.win_rate)}</p>
-        </Card>
-        <Card title="Avg Disclosure Lag">
-          <p className="text-xl font-mono font-semibold">
-            {person.avg_disclosure_lag_days != null
+              : "—"
+          }
+          tone="positive"
+        /></div>
+        <div className="stagger-3"><KpiStat label="Win Rate" value={formatPct(person.win_rate)} /></div>
+        <div className="stagger-4"><KpiStat
+          label="Avg Disclosure Lag"
+          value={
+            person.avg_disclosure_lag_days != null
               ? `${Number(person.avg_disclosure_lag_days)}d`
-              : "—"}
-          </p>
-        </Card>
+              : "—"
+          }
+        /></div>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-6">
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
         <Card title="Portfolio Allocation (Sector)">
           {allocation.length > 0 ? (
             <AllocationChart data={allocation} />
           ) : (
-            <p className="text-sm text-terminal-muted">No portfolio data</p>
+            <p className="py-8 text-center text-sm text-terminal-muted">No portfolio data</p>
           )}
         </Card>
         <Card title="Top Holdings">
-          <ul className="space-y-2">
+          <ul className="divide-y divide-terminal-border/50">
             {person.top_holdings?.map((h) => (
-              <li key={h.ticker} className="flex justify-between text-xs font-mono">
-                <span>
-                  <strong>{h.ticker}</strong> {h.company_name}
+              <li key={h.ticker} className="flex items-center justify-between gap-2 py-2.5 first:pt-0">
+                <span className="flex min-w-0 items-center gap-2 truncate text-xs">
+                  <span className="dt-ticker shrink-0">{h.ticker}</span>
+                  {h.sector && (
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: sectorColor(h.sector) }}
+                      title={h.sector}
+                      aria-hidden
+                    />
+                  )}
+                  <span className="truncate font-sans text-terminal-muted">{h.company_name}</span>
                 </span>
-                <span className="text-terminal-accent">{h.weight_pct}%</span>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-terminal-accent">
+                  {h.weight_pct}%
+                </span>
               </li>
-            )) ?? <p className="text-terminal-muted text-sm">No holdings</p>}
+            )) ?? (
+              <li className="py-6 text-center text-sm text-terminal-muted">No holdings</li>
+            )}
           </ul>
           {(person.concentration_score != null || person.diversification_score != null) && (
-            <div className="mt-4 pt-4 border-t border-terminal-border text-[10px] font-mono text-terminal-muted flex gap-4">
+            <div className="mt-4 flex flex-wrap gap-4 border-t border-terminal-border pt-4 text-2xs font-mono text-terminal-muted">
               {person.concentration_score != null && (
-                <span>Concentration: {person.concentration_score}</span>
+                <span>Concentration {person.concentration_score}</span>
               )}
               {person.diversification_score != null && (
-                <span>Diversification: {person.diversification_score}</span>
+                <span>Diversification {person.diversification_score}</span>
               )}
             </div>
           )}

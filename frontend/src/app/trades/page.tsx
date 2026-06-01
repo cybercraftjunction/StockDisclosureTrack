@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import { TradeTable } from "@/components/trades/trade-table";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
 import { getTrades } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+const pagerLink =
+  "inline-flex items-center justify-center rounded-dt border border-terminal-border bg-terminal-panel px-3 py-1.5 text-xs font-medium text-terminal-text transition-all duration-300 hover:bg-terminal-panel-elevated hover:shadow-neon-accent";
 
 export const dynamic = "force-dynamic";
 
@@ -29,72 +36,64 @@ export default async function TradesPage({
     sort_order: "desc",
   });
 
+  const queryBase = {
+    ...(params.search && { search: params.search }),
+    ...(params.sector && { sector: params.sector }),
+    ...(params.transaction_type && { transaction_type: params.transaction_type }),
+    ...(params.person_type && { person_type: params.person_type }),
+  };
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Trade Feed</h1>
-        <p className="text-sm text-terminal-muted">{data.total} disclosed transactions</p>
-      </div>
+    <div className="dt-page">
+      <PageHeader
+        title="Trade Feed"
+        description="Filter and scan disclosed transactions"
+        meta={`${data.total.toLocaleString()} total`}
+      />
 
       <Card>
-        <form className="grid md:grid-cols-5 gap-3 mb-4" method="get">
-          <input
-            name="search"
-            placeholder="Search name or ticker..."
-            defaultValue={params.search}
-            className="bg-terminal-bg border border-terminal-border rounded px-3 py-2 text-xs font-mono"
-          />
-          <select
-            name="transaction_type"
-            defaultValue={params.transaction_type ?? ""}
-            className="bg-terminal-bg border border-terminal-border rounded px-3 py-2 text-xs"
-          >
+        <form
+          className="dt-filter-bar sticky top-[3.75rem] z-40 mb-4 grid bg-terminal-panel/95 backdrop-blur-sm sm:grid-cols-2 lg:grid-cols-5"
+          method="get"
+        >
+          <Input name="search" placeholder="Name or ticker…" defaultValue={params.search} />
+          <Select name="transaction_type" defaultValue={params.transaction_type ?? ""}>
             <option value="">All types</option>
             <option value="buy">Buy</option>
             <option value="sell">Sell</option>
-            <option value="partial_sale">Partial Sale</option>
+            <option value="partial_sale">Partial sale</option>
             <option value="option">Option</option>
-          </select>
-          <select
-            name="person_type"
-            defaultValue={params.person_type ?? ""}
-            className="bg-terminal-bg border border-terminal-border rounded px-3 py-2 text-xs"
-          >
+          </Select>
+          <Select name="person_type" defaultValue={params.person_type ?? ""}>
             <option value="">All people</option>
             <option value="politician">Politicians</option>
             <option value="insider">Insiders</option>
-          </select>
-          <input
-            name="sector"
-            placeholder="Sector..."
-            defaultValue={params.sector}
-            className="bg-terminal-bg border border-terminal-border rounded px-3 py-2 text-xs"
-          />
-          <button
-            type="submit"
-            className="bg-terminal-accent text-white rounded px-4 py-2 text-xs font-medium hover:opacity-90"
-          >
-            Filter
-          </button>
+          </Select>
+          <Input name="sector" placeholder="Sector…" defaultValue={params.sector} />
+          <Button type="submit" className="w-full sm:col-span-2 lg:col-span-1">
+            Apply filters
+          </Button>
         </form>
+
         <TradeTable trades={data.items} />
-        <div className="flex justify-between items-center mt-4 pt-4 border-t border-terminal-border">
-          <span className="text-xs text-terminal-muted font-mono">
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-terminal-border pt-4">
+          <span className="text-2xs font-mono text-terminal-muted">
             Page {data.page} of {data.pages}
           </span>
           <div className="flex gap-2">
             {page > 1 && (
               <Link
-                href={`/trades?${new URLSearchParams({ ...params, page: String(page - 1) } as Record<string, string>)}`}
-                className="text-xs px-3 py-1 border border-terminal-border rounded hover:bg-white/5"
+                href={`/trades?${new URLSearchParams({ ...queryBase, page: String(page - 1) })}`}
+                className={cn(pagerLink)}
               >
                 Previous
               </Link>
             )}
             {page < data.pages && (
               <Link
-                href={`/trades?${new URLSearchParams({ ...params, page: String(page + 1) } as Record<string, string>)}`}
-                className="text-xs px-3 py-1 border border-terminal-border rounded hover:bg-white/5"
+                href={`/trades?${new URLSearchParams({ ...queryBase, page: String(page + 1) })}`}
+                className={cn(pagerLink)}
               >
                 Next
               </Link>

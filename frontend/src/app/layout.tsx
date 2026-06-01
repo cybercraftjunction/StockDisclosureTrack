@@ -11,12 +11,14 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen bg-terminal-bg text-terminal-text antialiased dark">
+      <body>
         <ThemeProvider>
           <Navbar />
-          <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
-          <footer className="border-t border-terminal-border py-6 text-center text-[10px] text-terminal-muted font-mono">
-            Public disclosure data only · Not investment advice · Transparency platform
+          <main className="mx-auto max-w-7xl px-4 py-6 sm:py-8">{children}</main>
+          <footer className="border-t border-terminal-border py-8 text-center">
+            <p className="text-2xs font-mono text-terminal-muted">
+              Public disclosure data only · Not investment advice · Transparency platform
+            </p>
           </footer>
         </ThemeProvider>
       </body>

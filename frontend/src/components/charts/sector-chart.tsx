@@ -1,28 +1,39 @@
 "use client";
 
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
-
-const COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"];
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, CartesianGrid } from "recharts";
+import { CHART_COLORS, chartAxisTick, chartGridStroke, chartTooltipStyle } from "./chart-theme";
 
 export function SectorChart({
   data,
 }: {
   data: { sector: string; trade_count: number }[];
 }) {
+  if (!data.length) {
+    return <p className="py-8 text-center text-xs text-terminal-muted">No sector data</p>;
+  }
+
   return (
-    <ResponsiveContainer width="100%" height={220}>
-      <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 40 }}>
-        <XAxis dataKey="sector" tick={{ fontSize: 10, fill: "#64748b" }} angle={-25} textAnchor="end" height={60} />
-        <YAxis tick={{ fontSize: 10, fill: "#64748b" }} />
-        <Tooltip
-          contentStyle={{ background: "#111820", border: "1px solid #1e2a3a", fontSize: 12 }}
-        />
-        <Bar dataKey="trade_count" radius={[2, 2, 0, 0]}>
-          {data.map((_, i) => (
-            <Cell key={i} fill={COLORS[i % COLORS.length]} />
-          ))}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <div className="transition-all duration-300 rounded-dt hover:shadow-neon-accent">
+      <ResponsiveContainer width="100%" height={240}>
+        <BarChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 48 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke()} vertical={false} />
+          <XAxis
+            dataKey="sector"
+            tick={chartAxisTick()}
+            angle={-28}
+            textAnchor="end"
+            height={56}
+            interval={0}
+          />
+          <YAxis tick={chartAxisTick()} width={36} />
+          <Tooltip contentStyle={chartTooltipStyle()} cursor={{ fill: "var(--dt-accent-muted)" }} />
+          <Bar dataKey="trade_count" name="Trades" radius={[3, 3, 0, 0]} maxBarSize={40}>
+            {data.map((_, i) => (
+              <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   );
 }

@@ -4,19 +4,31 @@ export function Card({
   className,
   children,
   title,
+  action,
+  noPadding,
 }: {
   className?: string;
   children: React.ReactNode;
   title?: string;
+  action?: React.ReactNode;
+  noPadding?: boolean;
 }) {
   return (
-    <div className={cn("rounded border border-terminal-border bg-terminal-panel p-4", className)}>
+    <section
+      className={cn(
+        "rounded-dt-lg border border-terminal-border bg-terminal-panel shadow-panel transition-all duration-300",
+        "animate-fade-in hover:shadow-neon-accent hover:border-terminal-accent/30",
+        !noPadding && "p-4",
+        className
+      )}
+    >
       {title && (
-        <h3 className="text-xs font-mono uppercase tracking-wider text-terminal-muted mb-3">
-          {title}
-        </h3>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="dt-section-title">{title}</h2>
+          {action}
+        </div>
       )}
       {children}
-    </div>
+    </section>
   );
 }
