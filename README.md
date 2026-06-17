@@ -1,43 +1,35 @@
 # DisclosureTrack
 
-Production-oriented financial transparency platform tracking stock trades from **politicians** and **corporate insiders** via public disclosures.
+[![CI](https://github.com/cybercraftjunction/StockDisclosureTrack/actions/workflows/ci.yml/badge.svg)](https://github.com/cybercraftjunction/StockDisclosureTrack/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Not a brokerage or investment advisor — a disclosure analytics and intelligence dashboard.
+Congressional stock trade disclosure tracking and exposure inference engine. Tracks politician and corporate insider trades via public disclosures.
 
-## Architecture
+**Not a brokerage or investment advisor — a disclosure analytics and intelligence dashboard.**
 
-```
-StockTracker/
-├── backend/          # FastAPI + SQLAlchemy + PostgreSQL
-│   ├── app/
-│   │   ├── api/v1/       # REST endpoints
-│   │   ├── analytics/    # ROI, win-rate, lag, portfolio math
-│   │   ├── ingestion/    # ETL pipeline + SEC EDGAR adapter
-│   │   ├── models/       # Normalized schema
-│   │   └── services/     # Business logic
-│   └── scripts/seed.py   # Demo data
-├── frontend/         # Next.js 14 + Tailwind + Recharts
-└── docker-compose.yml
-```
+## Design Principles
 
-## Features (MVP)
+- **Immutable source records** — Raw disclosures are never modified; canonicalization links via foreign keys
+- **Deterministic canonicalization** — Rebuilds produce identical results from the same input data
+- **Complete provenance** — Every canonical record traces back to its source disclosures
+- **Full auditability** — All merge operations are logged with before/after state
+- **Multi-source reconciliation** — Same economic event identified across different disclosure systems
+- **Disclosure-based inference** — Position status derived from disclosure timing and content, not portfolio estimation
+- **Rebuildable canonical state** — Canonical layer can be fully regenerated from source records
 
-| Feature | Status |
-|---------|--------|
-| Trade tracking (buy/sell/options) | ✅ |
-| Portfolio snapshots & sector exposure | ✅ |
-| Disclosure lag analytics | ✅ |
-| Post-trade performance (7d–1y) | ✅ |
-| Win-rate & transparency scores | ✅ |
-| Trade feed with filters | ✅ |
-| Individual profiles | ✅ |
-| Analytics dashboard | ✅ |
-| SEC EDGAR ingestion adapter | ✅ (stub + rate limit) |
-| Dark/light mode | ✅ |
+## Features
 
-## Quick Start (Docker)
+- **Multi-source ingestion** — CapitolExposed, CapitolTrades, House Disclosures (PDF), SEC EDGAR
+- **Position inference** — Confidence scoring based on disclosure recency, buy frequency, and sell activity
+- **Canonicalization** — Two-stage matching to identify same economic event across sources
+- **Source health monitoring** — Staleness detection with configurable alert levels
+- **Automated scheduling** — APScheduler with recurring sync jobs
+- **Analytics dashboard** — Disclosure lag, performance metrics, sector exposure
+- **Production-ready** — Docker Compose, systemd deployment, operational runbook
 
-See **[SETUP.md](SETUP.md)** for Windows install steps (Docker + Node + live data sync).
+## Quick Start
+
+### Docker (Recommended)
 
 ```bash
 docker compose up --build
@@ -47,106 +39,180 @@ docker compose up --build
 - **API docs:** http://localhost:8000/docs
 - **Health:** http://localhost:8000/api/v1/health
 
-## Local Development
+### Local Development
 
-### Backend
+See [SETUP.md](SETUP.md) for detailed installation instructions.
 
-```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\activate   # Windows
-pip install -r requirements.txt
-cp .env.example .env
-# Start PostgreSQL (or use docker compose up db -d)
-python -m scripts.seed
-uvicorn app.main:app --reload
+## Architecture
+
+```
+StockTracker/
+├── backend/                    # FastAPI + SQLAlchemy + PostgreSQL
+│   ├── app/
+│   │   ├── api/v1/             # REST endpoints
+│   │   ├── analytics/          # Lag, performance metrics
+│   │   ├── ingestion/          # ETL pipeline + source adapters
+│   │   │   └── sources/        # CapitolExposed, CapitolTrades, House, SEC
+│   │   ├── models/             # SQLAlchemy models
+│   │   ├── schemas/            # Pydantic schemas
+│   │   └── services/           # Business logic
+│   ├── scripts/                # Migration, sync, rebuild utilities
+│   └── tests/                  # Unit tests
+├── frontend/                   # Next.js 14 + Tailwind + Recharts
+├── docs/                       # Documentation
+│   ├── operations/             # Runbook, production signoff
+│   ├── archive/                # Historical documents
+│   └── systemd/                # Linux deployment
+└── docker-compose.yml          # Full stack deployment
 ```
 
-### Frontend
+## Disclosure Sources
 
-```bash
-cd frontend
-npm install
-cp .env.example .env.local
-npm run dev
-```
+| Source | Description | Sync Interval |
+|--------|-------------|---------------|
+| CapitolExposed | Senate financial disclosures | 6 hours |
+| House Disclosures | HouseMember financial disclosure PDFs | 12 hours |
+| CapitolTrades | Combined congressional trading data | 24 hours |
+| SEC EDGAR | Corporate insider Form 4 filings | Enrichment |
 
-Set `NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1`.
+## Canonical Trade Model
 
-## API Examples
+The platform maintains a canonical trade layer that links records across multiple disclosure sources:
 
-```bash
-# Overview
-curl http://localhost:8000/api/v1/overview
+- **Candidate fingerprint** — Groups records by politician, ticker, date, type, and amount
+- **Relaxed fingerprint** — Groups records excluding amount for cross-source matching
+- **Two-stage matching** — Strict fingerprint matching followed by relaxed matching
+- **Classification levels** — EXACT, PROBABLE, AMBIGUOUS, NON_MATCH based on signal scoring
 
-# Trades (filtered)
-curl "http://localhost:8000/api/v1/trades?person_type=politician&transaction_type=buy"
+### Provenance Preservation
 
-# Individual profile
-curl http://localhost:8000/api/v1/individuals/nancy-pelosi
+Every canonical record maintains links to its source disclosures:
+- `source_system` — Originating data source
+- `source_url` — Direct link to disclosure
+- `source_hash` — Content hash for deduplication
+- `raw_payload` — Original API response
 
-# Analytics
-curl http://localhost:8000/api/v1/analytics/overview
-```
+### Evidence Inflation Prevention
 
-## Database Schema
+The canonicalization system prevents double-counting:
+- Source records are never deleted or modified
+- Canonical links use foreign keys only
+- Rebuilds regenerate the canonical layer from immutable source records
 
-Core tables: `individuals`, `organizations`, `assets`, `sectors`, `trades`, `filings`, `price_history`, `portfolio_snapshots`, `trade_performance`.
+## Position Inference
 
-Indexed for time-series queries, filtering by person/ticker/sector, and deduplication via `source_hash`.
+Disclosure-based position tracking with confidence scoring:
 
-## Security
+| Status | Description |
+|--------|-------------|
+| VERY_LIKELY_ACTIVE | Recent buy activity, no contrary evidence |
+| LIKELY_ACTIVE | Buy activity with some age, no sells observed |
+| UNCERTAIN | Mixed signals or stale data |
+| LIKELY_EXITED | Sell activity detected |
+| PRESUMED_EXITED | Strong exit evidence |
 
-- Input validation (Pydantic)
-- Rate limiting (SlowAPI)
-- CORS allowlist
-- SQL injection prevention (ORM)
-- No hardcoded secrets (env vars)
-- Global error handler (no stack traces to clients)
+Confidence scores are derived from:
+- Recency of most recent activity
+- Buy frequency over time
+- Sell activity presence
+- Latest signal direction
+
+## Scheduler
+
+APScheduler runs recurring sync jobs automatically:
+
+| Job | Interval | Description |
+|-----|----------|-------------|
+| CapitolExposed | 6 hours | Senate disclosures |
+| House Disclosures | 12 hours | House PDFs |
+| CapitolTrades | 24 hours | Combined trades |
+
+## Source Health Monitoring
+
+The platform monitors data source freshness with configurable alert levels:
+
+| Level | Description |
+|-------|-------------|
+| ok | Data fresh, no action needed |
+| warning | Data getting stale, monitor closely |
+| critical | Data stale, manual intervention needed |
+| informational | External issue, not blocking |
+
+## API Endpoints
+
+### Public (No Auth)
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /api/v1/health` | Health check |
+| `GET /api/v1/trades` | Trade feed with filters |
+| `GET /api/v1/individuals` | Politician/insider profiles |
+| `GET /api/v1/analytics/*` | Analytics endpoints |
+| `GET /api/v1/exposures/*` | Exposure data |
+
+### Admin (Requires X-API-Key)
+
+| Endpoint | Description |
+|----------|-------------|
+| `POST /api/v1/ingestion/sync` | Trigger data sync |
+| `GET /api/v1/system/ingestion-metrics` | Scheduler + health metrics |
+| `POST /api/v1/system/verify-canonicalization` | Verify rebuild integrity |
+| `GET /api/v1/system/data-health` | Data health status |
+
+## Environment Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `ADMIN_API_KEY` | Yes | API key for admin endpoints |
+| `SEC_USER_AGENT` | Yes | SEC EDGAR user agent (per policy) |
+| `CORS_ORIGINS` | No | Allowed origins (default: localhost) |
+| `LOG_LEVEL` | No | Logging level (default: INFO) |
 
 ## Deployment
 
-| Component | Suggested host |
-|-----------|----------------|
-| Frontend | Vercel |
-| Backend | Railway / Render |
-| Database | Supabase / managed PostgreSQL |
+See [docs/operations/runbook.md](docs/operations/runbook.md) for production operations.
 
-1. Set `DATABASE_URL`, `CORS_ORIGINS`, secrets in host dashboards.
-2. Run migrations / `scripts.seed` once for initial data.
-3. Schedule ingestion jobs (cron / worker) calling `IngestionPipeline`.
+### Docker Compose
+
+```bash
+# Development
+docker compose up --build
+
+# Production
+docker compose -f docker-compose.prod.yml up -d
+```
+
+### Systemd (Linux)
+
+See [docs/systemd/](docs/systemd/) for systemd timer/service configuration.
 
 ## Testing
 
 ```bash
 cd backend
-pip install -r requirements.txt
-pytest tests/ -v
+python -m pytest tests/ -v
 ```
 
-## Live Data Sources (Connected)
+## Documentation
 
-| Source | Module | CLI |
-|--------|--------|-----|
-| House Stock Watcher JSON | `house_stock_watcher.py` | `--source house` |
-| Senate Stock Watcher JSON | `senate_stock_watcher.py` | `--source senate` |
-| SEC EDGAR Form 4 | `sec_edgar.py` | `--source sec` |
+- [SETUP.md](SETUP.md) — Installation guide
+- [docs/operations/runbook.md](docs/operations/runbook.md) — Production operations
+- [docs/operations/production-signoff.md](docs/operations/production-signoff.md) — Production signoff
+- [AGENTS.md](AGENTS.md) — Development guidelines
+- [CHANGELOG.md](CHANGELOG.md) — Release notes
 
-```bash
-python -m scripts.sync_live --source house --limit 100
-curl -X POST "http://localhost:8000/api/v1/ingestion/sync?source=all&limit=50"
-```
+## Contributing
 
-Set `SEC_USER_AGENT` with your email per [SEC developer policy](https://www.sec.gov/os/webmaster-faq#developers).
+Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
-## Roadmap (Phase 5–6)
+## License
 
-- [ ] Alembic migrations
-- [ ] Auth (JWT / OAuth)
-- [ ] Redis caching & job queue
-- [ ] Live EDGAR + Congress scrapers
-- [ ] PDF/OCR parsing for disclosure PDFs
-- [ ] Monitoring (Sentry, Prometheus)
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+
+## Security
+
+For security vulnerabilities, please see [SECURITY.md](SECURITY.md).
 
 ## Disclaimer
 

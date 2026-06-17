@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Trade, formatCurrency } from "@/lib/api";
+import { Trade, formatAmountRange } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { LagBar } from "@/components/ui/lag-bar";
 import { sectorColor } from "@/lib/sector-colors";
@@ -38,16 +38,17 @@ export function TradeTable({ trades }: { trades: Trade[] }) {
 
   return (
     <div className="overflow-x-auto -mx-1 px-1">
-      <table className="dt-data-table w-full min-w-[680px] text-xs">
+      <table className="dt-data-table w-full min-w-[760px] text-xs">
         <thead>
           <tr className="text-left">
             <th className="py-2 pr-4">Person</th>
             <th className="py-2 pr-4">Ticker</th>
             <th className="py-2 pr-4">Type</th>
-            <th className="py-2 pr-4 text-right">Est. Value</th>
+            <th className="py-2 pr-4 text-right">Amount Range</th>
             <th className="py-2 pr-4">Executed</th>
             <th className="py-2 pr-4">Disclosed</th>
-            <th className="py-2 text-right">Lag</th>
+            <th className="py-2 pr-4 text-right">Lag</th>
+            <th className="py-2 text-right">Filing</th>
           </tr>
         </thead>
         <tbody className="font-mono">
@@ -73,11 +74,25 @@ export function TradeTable({ trades }: { trades: Trade[] }) {
               <td>
                 <Badge variant={txBadgeVariant(t.transaction_type)}>{t.transaction_type}</Badge>
               </td>
-              <td className="text-right tabular-nums">{formatCurrency(t.estimated_value)}</td>
+              <td className="text-right tabular-nums">{formatAmountRange(t.amount_min, t.amount_max)}</td>
               <td className="text-terminal-text-secondary tabular-nums">{t.transaction_date}</td>
               <td className="tabular-nums">{t.disclosure_date}</td>
               <td className="text-right">
                 <LagBar days={t.disclosure_lag_days} />
+              </td>
+              <td className="text-right">
+                {t.source_url ? (
+                  <a
+                    href={t.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-terminal-accent hover:underline transition-colors duration-200"
+                  >
+                    View
+                  </a>
+                ) : (
+                  <span className="text-terminal-muted">—</span>
+                )}
               </td>
             </tr>
           ))}

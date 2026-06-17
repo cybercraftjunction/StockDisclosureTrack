@@ -31,6 +31,9 @@ jobs:
       - name: Install dependencies
         working-directory: backend
         run: pip install -r requirements.txt
+      - name: Run tests
+        working-directory: backend
+        run: python -m pytest tests/ -v
       - name: Seed and smoke test
         working-directory: backend
         env:
@@ -46,8 +49,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install and build
+      - name: Install dependencies
         working-directory: frontend
-        run: |
-          npm install
-          npm run build
+        run: npm install
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Build
+        working-directory: frontend
+        run: npm run build

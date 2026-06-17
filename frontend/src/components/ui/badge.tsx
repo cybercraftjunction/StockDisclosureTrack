@@ -1,25 +1,38 @@
+"use client";
+
 import { cn } from "@/lib/utils";
 
+const variants = {
+  default:
+    "border-terminal-border text-terminal-muted bg-terminal-panel",
+  politician:
+    "border-terminal-accent/30 text-terminal-accent bg-terminal-accent-muted shadow-neon-accent",
+  insider:
+    "border-terminal-neon-magenta/30 text-terminal-neon-magenta bg-terminal-neon-magenta/10 shadow-neon-magenta",
+  neon: "border-terminal-neon-cyan/30 text-terminal-neon-cyan bg-terminal-neon-cyan/10 shadow-neon-cyan",
+  violet: "border-terminal-neon-violet/30 text-terminal-neon-violet bg-terminal-neon-violet/10 shadow-neon-violet",
+  positive: "border-terminal-green/30 text-terminal-green bg-terminal-green/10",
+  negative: "border-terminal-red/30 text-terminal-red bg-terminal-red/10",
+  buy: "border-terminal-green/30 text-terminal-green bg-terminal-green/10 shadow-neon-positive",
+  sell: "border-terminal-red/30 text-terminal-red bg-terminal-red/10 shadow-neon-negative",
+  neutral: "border-terminal-border/50 text-terminal-muted bg-terminal-panel",
+};
+
 export function Badge({
+  className,
   children,
   variant = "default",
 }: {
+  className?: string;
   children: React.ReactNode;
-  variant?: "buy" | "sell" | "default" | "politician" | "insider" | "neutral";
+  variant?: keyof typeof variants;
 }) {
-  const styles = {
-    buy: "border border-terminal-green/30 bg-terminal-green/10 text-terminal-green",
-    sell: "border border-terminal-red/30 bg-terminal-red/10 text-terminal-red",
-    politician: "border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400",
-    insider: "border border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400",
-    neutral: "border border-terminal-border bg-terminal-bg text-terminal-text-secondary",
-    default: "border border-terminal-border bg-terminal-bg text-terminal-muted",
-  };
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded px-2 py-0.5 text-2xs font-mono font-medium uppercase tracking-wide transition-all duration-300",
-        styles[variant]
+        "inline-flex items-center rounded-dt border px-2 py-0.5 font-mono text-2xs font-medium uppercase tracking-wider transition-all duration-300",
+        variants[variant],
+        className,
       )}
     >
       {children}

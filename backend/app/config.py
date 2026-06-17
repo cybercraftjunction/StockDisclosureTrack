@@ -12,10 +12,15 @@ class Settings(BaseSettings):
     environment: str = "development"
     log_level: str = "INFO"
     sec_user_agent: str = "DisclosureTrack/1.0 (your-email@example.com)"
-    house_transactions_url: str = (
-        "https://house-stock-watcher-data.s3-us-west-2.amazonaws.com/data/all_transactions.json"
-    )
-    allow_public_sync: bool = True
+    alpha_vantage_api_key: str = ""
+    admin_api_key: str = ""
+    alert_webhook_url: str = ""
+
+    # Scheduler settings
+    scheduler_enabled: bool = True
+    capitol_exposed_sync_hours: int = 6
+    house_disclosures_sync_hours: int = 12
+    capitol_trades_sync_hours: int = 24
 
     @property
     def cors_origin_list(self) -> list[str]:

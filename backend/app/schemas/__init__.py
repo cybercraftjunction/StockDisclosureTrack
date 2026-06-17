@@ -4,7 +4,6 @@ from app.schemas.trade import TradeCreate, TradeDetail, TradeFilter, TradeSummar
 from app.schemas.analytics import (
     AnalyticsOverview,
     LagAnalytics,
-    LeaderboardEntry,
     SectorAnalytics,
     TransparencyRanking,
 )
@@ -19,7 +18,6 @@ __all__ = [
     "TradeFilter",
     "AnalyticsOverview",
     "LagAnalytics",
-    "LeaderboardEntry",
     "SectorAnalytics",
     "TransparencyRanking",
 ]

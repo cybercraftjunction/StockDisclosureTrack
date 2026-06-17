@@ -14,7 +14,7 @@ export function SectorChart({
 
   return (
     <div className="transition-all duration-300 rounded-dt hover:shadow-neon-accent">
-      <ResponsiveContainer width="100%" height={240}>
+      <ResponsiveContainer width="100%" height={260}>
         <BarChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 48 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke()} vertical={false} />
           <XAxis
@@ -27,9 +27,21 @@ export function SectorChart({
           />
           <YAxis tick={chartAxisTick()} width={36} />
           <Tooltip contentStyle={chartTooltipStyle()} cursor={{ fill: "var(--dt-accent-muted)" }} />
-          <Bar dataKey="trade_count" name="Trades" radius={[3, 3, 0, 0]} maxBarSize={40}>
+          <Bar
+            dataKey="trade_count"
+            name="Trades"
+            radius={[4, 4, 0, 0]}
+            maxBarSize={44}
+            animationBegin={200}
+            animationDuration={700}
+            animationEasing="ease-out"
+          >
             {data.map((_, i) => (
-              <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+              <Cell
+                key={i}
+                fill={CHART_COLORS[i % CHART_COLORS.length]}
+                className="transition-opacity duration-200 hover:opacity-80"
+              />
             ))}
           </Bar>
         </BarChart>

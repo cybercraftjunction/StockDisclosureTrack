@@ -1,9 +1,16 @@
+"use client";
+
 import { cn } from "@/lib/utils";
 
-export function Skeleton({ className }: { className?: string }) {
+export function Skeleton({ className, variant = "default" }: { className?: string; variant?: "default" | "neon" }) {
   return (
     <div
-      className={cn("animate-pulse rounded-dt bg-terminal-border/50", className)}
+      className={cn(
+        "rounded-dt bg-terminal-border/50",
+        variant === "neon" && "animate-shimmer",
+        variant === "default" && "animate-pulse",
+        className,
+      )}
       aria-hidden
     />
   );
@@ -15,10 +22,10 @@ export function KpiRowSkeleton({ count = 4 }: { count?: number }) {
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={i}
-          className="rounded-dt-lg border border-terminal-border bg-terminal-panel p-4"
+          className="rounded-dt-xl border border-terminal-border bg-terminal-panel p-4"
         >
           <Skeleton className="h-3 w-20" />
-          <Skeleton className="mt-3 h-8 w-24" />
+          <Skeleton variant="neon" className="mt-3 h-8 w-24" />
         </div>
       ))}
     </div>
@@ -28,7 +35,7 @@ export function KpiRowSkeleton({ count = 4 }: { count?: number }) {
 export function PageHeaderSkeleton() {
   return (
     <div className="space-y-2">
-      <Skeleton className="h-7 w-48" />
+      <Skeleton variant="neon" className="h-7 w-48" />
       <Skeleton className="h-4 w-72 max-w-full" />
     </div>
   );
@@ -45,7 +52,7 @@ export function TradeTableSkeleton({ rows = 8 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex gap-4 py-2">
           <Skeleton className="h-4 w-[28%]" />
-          <Skeleton className="h-4 w-[12%]" />
+          <Skeleton variant="neon" className="h-4 w-[12%]" />
           <Skeleton className="h-4 w-[10%]" />
           <Skeleton className="h-4 w-[14%]" />
           <Skeleton className="h-4 w-[18%]" />
@@ -60,12 +67,12 @@ export function CardSkeleton({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "rounded-dt-lg border border-terminal-border bg-terminal-panel p-4",
-        className
+        "rounded-dt-xl border border-terminal-border bg-terminal-panel p-4",
+        className,
       )}
     >
       <Skeleton className="h-3 w-32" />
-      <Skeleton className="mt-4 h-[220px] w-full" />
+      <Skeleton variant="neon" className="mt-4 h-[220px] w-full rounded-dt" />
     </div>
   );
 }
@@ -76,13 +83,13 @@ export function PeopleGridSkeleton({ count = 6 }: { count?: number }) {
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={i}
-          className="rounded-dt-lg border border-terminal-border bg-terminal-bg/30 p-4"
+          className="rounded-dt-xl border border-terminal-border bg-terminal-bg/30 p-4"
         >
           <Skeleton className="h-5 w-40" />
           <Skeleton className="mt-2 h-3 w-full" />
           <div className="mt-3 flex gap-3">
             <Skeleton className="h-3 w-16" />
-            <Skeleton className="h-3 w-16" />
+            <Skeleton variant="neon" className="h-3 w-16" />
           </div>
         </div>
       ))}

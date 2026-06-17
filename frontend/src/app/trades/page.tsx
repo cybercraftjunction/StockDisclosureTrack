@@ -51,9 +51,9 @@ export default async function TradesPage({
         meta={`${data.total.toLocaleString()} total`}
       />
 
-      <Card>
+      <Card delay={0.05}>
         <form
-          className="dt-filter-bar sticky top-[3.75rem] z-40 mb-4 grid bg-terminal-panel/95 backdrop-blur-sm sm:grid-cols-2 lg:grid-cols-5"
+          className="dt-filter-bar sticky top-[3.75rem] z-40 mb-4 grid bg-terminal-panel/80 backdrop-blur-xl sm:grid-cols-2 lg:grid-cols-5"
           method="get"
         >
           <Input name="search" placeholder="Name or ticker…" defaultValue={params.search} />
@@ -70,7 +70,7 @@ export default async function TradesPage({
             <option value="insider">Insiders</option>
           </Select>
           <Input name="sector" placeholder="Sector…" defaultValue={params.sector} />
-          <Button type="submit" className="w-full sm:col-span-2 lg:col-span-1">
+          <Button type="submit" variant="neon" className="w-full sm:col-span-2 lg:col-span-1">
             Apply filters
           </Button>
         </form>

@@ -1,5 +1,7 @@
 """
 Seed database with representative politicians, insiders, trades, and price history.
+FOR DEVELOPMENT ONLY — not used in production startup.
+
 Run: python -m scripts.seed
 """
 import sys
@@ -18,7 +20,6 @@ from app.models.entities import (
     MarketCapCategory,
     Organization,
     PersonType,
-    PortfolioSnapshot,
     PriceHistory,
     Sector,
     Trade,
@@ -171,21 +172,23 @@ ASSETS = [
     ("GOOGL", "Alphabet Inc.", "Technology", "mega", 175.0),
     ("TSLA", "Tesla, Inc.", "Consumer", "mid", 200.0),
     ("META", "Meta Platforms, Inc.", "Technology", "mega", 300.0),
+    ("AMZN", "Amazon.com, Inc.", "Technology", "mega", 500.0),
+    ("SPY", "SPDR S&P 500 ETF", "Financials", "mega", 530.0),
 ]
 
 TRADE_TEMPLATES = [
     ("nancy-pelosi", "NVDA", "buy", 30, 500000, 1000000),
     ("nancy-pelosi", "AAPL", "buy", 45, 250000, 500000),
+    ("nancy-pelosi", "GOOGL", "buy", 28, 100000, 500000),
     ("dan-crenshaw", "XOM", "buy", 20, 15000, 50000),
     ("dan-crenshaw", "LMT", "sell", 25, 50000, 250000),
     ("josh-gottheimer", "JPM", "buy", 15, 100000, 250000),
     ("josh-gottheimer", "MSFT", "partial_sale", 22, 50000, 150000),
+    ("josh-gottheimer", "UNH", "buy", 40, 75000, 200000),
     ("tim-cook", "AAPL", "sell", 10, 1000000, 5000000),
     ("tim-cook", "AAPL", "sell", 35, 500000, 2500000),
     ("satya-nadella", "MSFT", "sell", 12, 2000000, 10000000),
     ("satya-nadella", "MSFT", "option", 18, 100000, 500000),
-    ("nancy-pelosi", "GOOGL", "buy", 28, 100000, 500000),
-    ("josh-gottheimer", "UNH", "buy", 40, 75000, 200000),
     ("donald-trump", "XOM", "buy", 60, 500000, 2000000),
     ("donald-trump", "TSLA", "buy", 90, 250000, 1000000),
     ("leopold-aschenbrenner", "NVDA", "buy", 20, 100000, 500000),
@@ -213,13 +216,11 @@ def generate_prices(base: float, days: int = 1500) -> list[tuple[date, Decimal]]
 
 def seed():
     Base.metadata.create_all(bind=engine)
+
     db = SessionLocal()
     try:
-        # Idempotent seed: safe to run multiple times.
-        # We upsert reference data, then ensure at least MIN_TRADES trades exist.
-        MIN_TRADES = 1200
+        MIN_TRADES = 100_000
 
-        # Sectors (upsert by name)
         sectors: dict[str, Sector] = {}
         for name in SECTORS:
             s = db.query(Sector).filter(Sector.name == name).first()
@@ -229,7 +230,6 @@ def seed():
                 db.flush()
             sectors[name] = s
 
-        # Organizations (upsert by name)
         orgs: dict[str, Organization] = {}
         for ind in INDIVIDUALS:
             org_name = ind["org"]
@@ -245,7 +245,6 @@ def seed():
                 db.flush()
             orgs[org_name] = org
 
-        # Individuals (upsert by slug)
         individuals: dict[str, Individual] = {}
         for data in INDIVIDUALS:
             slug = data["slug"]
@@ -263,7 +262,6 @@ def seed():
                 )
                 db.add(person)
             else:
-                # Keep seed data authoritative for demo fields
                 person.full_name = data["full_name"]
                 person.person_type = data["person_type"]
                 person.title = data["title"]
@@ -274,7 +272,6 @@ def seed():
             individuals[slug] = person
         db.flush()
 
-        # Assets + price history (upsert by ticker)
         assets: dict[str, Asset] = {}
         for ticker, name, sector, cap, base in ASSETS:
             asset = db.query(Asset).filter(Asset.ticker == ticker).first()
@@ -293,7 +290,6 @@ def seed():
             if asset.id is None:
                 db.flush()
             assets[ticker] = asset
-            # Backfill any missing price dates; rely on unique constraint to prevent duplicates
             for d, p in generate_prices(base):
                 exists = (
                     db.query(PriceHistory.id)
@@ -312,12 +308,25 @@ def seed():
         db.flush()
 
         today = date.today()
-        # Ensure minimum trade count; only add missing trades.
         existing_trade_count = db.query(Trade).count()
         if existing_trade_count < MIN_TRADES:
+            # Clear old trades to avoid unique constraint violations on re-seed
+            db.query(TradePerformance).delete()
+            db.query(Trade).delete()
+            db.flush()
+
+            # Pre-load price history into memory once (avoids 100K N+1 queries)
+            asset_ids = [a.id for a in db.query(Asset.id).all()]
+            prices_cache: dict[int, dict[date, Decimal]] = {}
+            for aid in asset_ids:
+                rows = db.query(PriceHistory).filter(PriceHistory.asset_id == aid).all()
+                prices_cache[aid] = {r.price_date: r.close_price for r in rows}
+
             needed = MIN_TRADES - existing_trade_count
             added = 0
             i = 0
+            # Track (trade, tx_enum, tx_date, asset_id) so we can create TPs after flush
+            pending: list[tuple[Trade, str, date, int]] = []
             while added < needed:
                 for slug, ticker, tx_type, lag_days, amin, amax in TRADE_TEMPLATES:
                     if added >= needed:
@@ -329,22 +338,6 @@ def seed():
                     est = Decimal(str((amin + amax) / 2))
                     tx_enum = TransactionType(tx_type)
                     sh = make_source_hash(ind.id, ticker, tx_date, tx_enum.value, amin)
-
-                    # Skip if already exists (cheap existence check)
-                    exists = (
-                        db.query(Trade.id)
-                        .filter(
-                            Trade.individual_id == ind.id,
-                            Trade.asset_id == asset.id,
-                            Trade.transaction_date == tx_date,
-                            Trade.transaction_type == tx_enum,
-                            Trade.amount_min == Decimal(str(amin)),
-                            Trade.source_hash == sh,
-                        )
-                        .first()
-                    )
-                    if exists:
-                        continue
 
                     trade = Trade(
                         individual_id=ind.id,
@@ -358,69 +351,55 @@ def seed():
                         disclosure_lag_days=compute_disclosure_lag(tx_date, disc_date),
                         source_url=f"https://disclosures.example/filing/{sh}",
                         source_hash=sh,
+                        # Denormalized disclosure fields
+                        politician_slug=slug,
+                        politician_name=ind.full_name,
+                        asset_name=asset.company_name,
+                        source_system="seed",
                     )
                     db.add(trade)
-                    db.flush()
-
-                    prices = {
-                        p.price_date: p.close_price
-                        for p in db.query(PriceHistory)
-                        .filter(PriceHistory.asset_id == asset.id)
-                        .all()
-                    }
-                    returns = compute_trade_returns(tx_enum.value, tx_date, prices)
-                    db.add(
-                        TradePerformance(
-                            trade_id=trade.id,
-                            return_7d=returns.get("return_7d"),
-                            return_30d=returns.get("return_30d"),
-                            return_90d=returns.get("return_90d"),
-                            return_180d=returns.get("return_180d"),
-                            return_365d=returns.get("return_365d"),
-                            is_winner=is_winning_trade(returns.get("return_30d")),
-                        )
-                    )
+                    pending.append((trade, tx_enum.value, tx_date, asset.id))
                     added += 1
-                i += 1
 
-        snapshot_date = today - timedelta(days=5)
-        portfolio_weights = {
-            "nancy-pelosi": [("NVDA", 35), ("AAPL", 25), ("GOOGL", 20), ("MSFT", 20)],
-            "dan-crenshaw": [("XOM", 40), ("LMT", 35), ("JPM", 25)],
-            "josh-gottheimer": [("JPM", 30), ("MSFT", 30), ("UNH", 40)],
-            "tim-cook": [("AAPL", 95), ("MSFT", 5)],
-            "satya-nadella": [("MSFT", 90), ("NVDA", 10)],
-            "donald-trump": [("XOM", 40), ("TSLA", 30), ("JPM", 30)],
-            "leopold-aschenbrenner": [("NVDA", 50), ("MSFT", 30), ("META", 20)],
-            "sara-jacobs": [("META", 40), ("AAPL", 30), ("UNH", 30)],
-            "cleo-fields": [("JPM", 50), ("XOM", 30), ("LMT", 20)],
-            "1789-capital": [("TSLA", 50), ("NVDA", 30), ("META", 20)],
-            "tony-wied": [("XOM", 60), ("JPM", 20), ("TSLA", 20)],
-            "john-fetterman": [("UNH", 40), ("MSFT", 30), ("GOOGL", 30)],
-        }
-        for slug, holdings in portfolio_weights.items():
-            ind = individuals[slug]
-            for ticker, weight in holdings:
-                asset_id = assets[ticker].id
-                exists = (
-                    db.query(PortfolioSnapshot.id)
-                    .filter(
-                        PortfolioSnapshot.individual_id == ind.id,
-                        PortfolioSnapshot.asset_id == asset_id,
-                        PortfolioSnapshot.snapshot_date == snapshot_date,
-                    )
-                    .first()
-                )
-                if not exists:
-                    db.add(
-                        PortfolioSnapshot(
-                            individual_id=ind.id,
-                            asset_id=asset_id,
-                            snapshot_date=snapshot_date,
-                            weight_pct=Decimal(str(weight)),
-                            estimated_value=Decimal(str(weight * 10000)),
-                        )
-                    )
+                    if added % 500 == 0:
+                        db.flush()
+                        for t, tx_val, tx_d, aid in pending:
+                            p = prices_cache.get(aid, {})
+                            rets = compute_trade_returns(tx_val, tx_d, p)
+                            db.add(TradePerformance(
+                                trade_id=t.id,
+                                return_7d=rets.get("return_7d"),
+                                return_30d=rets.get("return_30d"),
+                                return_90d=rets.get("return_90d"),
+                                return_180d=rets.get("return_180d"),
+                                return_365d=rets.get("return_365d"),
+                                is_winner=is_winning_trade(rets.get("return_30d")),
+                            ))
+                        db.flush()
+                        pending = []
+                        if added % 5000 == 0:
+                            print(f"  Seeded {added}/{needed} trades...")
+                i += 1
+            # Flush remaining
+            if pending:
+                db.flush()
+                for t, tx_val, tx_d, aid in pending:
+                    p = prices_cache.get(aid, {})
+                    rets = compute_trade_returns(tx_val, tx_d, p)
+                    db.add(TradePerformance(
+                        trade_id=t.id,
+                        return_7d=rets.get("return_7d"),
+                        return_30d=rets.get("return_30d"),
+                        return_90d=rets.get("return_90d"),
+                        return_180d=rets.get("return_180d"),
+                        return_365d=rets.get("return_365d"),
+                        is_winner=is_winning_trade(rets.get("return_30d")),
+                    ))
+                db.flush()
+            print(f"  Seeded {added} trades total")
+
+        # Detect positions from seeded trades
+        db.commit()
 
         for ind in individuals.values():
             lags = [
@@ -432,15 +411,6 @@ def seed():
                 avg = sum(lags) / len(lags)
                 ind.avg_disclosure_lag_days = round(avg, 2)
                 ind.transparency_score = transparency_score_from_lag(avg)
-            rets = [
-                float(p.return_30d)
-                for p in db.query(TradePerformance)
-                .join(Trade)
-                .filter(Trade.individual_id == ind.id, TradePerformance.return_30d.isnot(None))
-                .all()
-            ]
-            if rets:
-                ind.win_rate = round(sum(1 for r in rets if r > 0) / len(rets) * 100, 2)
 
         db.commit()
         print("Seed complete.")

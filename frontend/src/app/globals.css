@@ -8,7 +8,6 @@
   --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  /* Space-separated RGB channels for Tailwind opacity modifiers */
   --dt-bg: 244 246 249;
   --dt-panel: 255 255 255;
   --dt-panel-elevated: 255 255 255;
@@ -32,6 +31,10 @@
   --dt-glow-accent-strong: 0 0 20px rgba(37, 99, 235, 0.2);
   --dt-glow-positive: 0 0 12px rgba(22, 163, 74, 0.12);
   --dt-glow-negative: 0 0 12px rgba(220, 38, 38, 0.12);
+
+  --dt-neon-cyan: 0 240 255;
+  --dt-neon-magenta: 255 0 255;
+  --dt-neon-violet: 138 43 226;
 }
 
 .dark {
@@ -58,6 +61,10 @@
   --dt-glow-accent-strong: 0 0 28px rgba(59, 130, 246, 0.5);
   --dt-glow-positive: 0 0 16px rgba(34, 197, 94, 0.3);
   --dt-glow-negative: 0 0 16px rgba(239, 68, 68, 0.3);
+
+  --dt-neon-cyan: 0 240 255;
+  --dt-neon-magenta: 255 0 255;
+  --dt-neon-violet: 138 43 226;
 }
 
 @layer base {
@@ -72,6 +79,10 @@
 
   :focus-visible {
     @apply outline-none ring-2 ring-terminal-accent/50 ring-offset-2 ring-offset-terminal-bg;
+  }
+
+  ::selection {
+    @apply bg-terminal-accent/20 text-terminal-accent;
   }
 }
 
@@ -90,7 +101,7 @@
   }
 
   .dt-data-table tbody tr {
-    @apply border-b border-terminal-border/40 transition-colors;
+    @apply border-b border-terminal-border/40 transition-all duration-300;
   }
 
   .dt-data-table tbody tr:hover {
@@ -120,6 +131,49 @@
   .dt-lag-bad {
     @apply text-terminal-red;
   }
+
+  .glass-panel {
+    @apply rounded-dt-xl border border-terminal-border/40 bg-terminal-panel/60 backdrop-blur-xl shadow-panel transition-all duration-300;
+  }
+
+  .glass-panel:hover {
+    @apply border-terminal-accent/30 shadow-neon-accent;
+  }
+
+  .neon-card {
+    @apply glass-panel p-4 hover:border-terminal-accent/40 hover:-translate-y-0.5 hover:shadow-neon-accent-strong;
+  }
+
+  .neon-divider {
+    @apply h-px w-full bg-gradient-to-r from-transparent via-terminal-accent/30 to-transparent;
+  }
+
+  .scanline-overlay {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .scanline-overlay::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgb(var(--dt-text) / 0.015) 2px,
+      rgb(var(--dt-text) / 0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .cyber-grid {
+    background-image:
+      linear-gradient(rgb(var(--dt-accent) / 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--dt-accent) / 0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
 }
 
 @keyframes fade-in {
@@ -129,6 +183,11 @@
 
 @keyframes slide-up {
   from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-down {
+  from { opacity: 0; transform: translateY(-12px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
@@ -152,12 +211,43 @@
   50%      { border-color: rgb(var(--dt-accent) / 0.6); }
 }
 
+@keyframes scanline {
+  0%   { transform: translateY(-100%); }
+  100% { transform: translateY(100vh); }
+}
+
+@keyframes data-stream {
+  0%   { transform: translateY(-100%); opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { transform: translateY(100vh); opacity: 0; }
+}
+
+@keyframes pulse-ring {
+  0%   { transform: scale(0.95); opacity: 1; }
+  100% { transform: scale(1.2); opacity: 0; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+
+@keyframes scale-in {
+  from { transform: scale(0.95); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
 .animate-fade-in {
   animation: fade-in 0.5s ease-out both;
 }
 
 .animate-slide-up {
   animation: slide-up 0.6s ease-out both;
+}
+
+.animate-slide-down {
+  animation: slide-down 0.4s ease-out both;
 }
 
 .animate-glow-pulse {
@@ -173,9 +263,13 @@
 }
 
 .animate-shimmer {
-  background: linear-gradient(90deg, transparent, rgb(var(--dt-accent) / 0.04), transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--dt-accent) / 0.06), transparent);
   background-size: 200% 100%;
   animation: shimmer 3s ease-in-out infinite;
+}
+
+.animate-scanline {
+  animation: scanline 8s linear infinite;
 }
 
 .stagger-1 { animation-delay: 0.05s; }

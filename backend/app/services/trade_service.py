@@ -5,7 +5,6 @@ from datetime import date, timedelta
 from sqlalchemy import asc, desc, func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.analytics.lag import compute_disclosure_lag
 from app.models.entities import Asset, Individual, Sector, Trade, TradePerformance
 from app.schemas.trade import TradeDetail, TradeFilter, TradeSummary
 
@@ -120,9 +119,20 @@ def paginate_meta(total: int, page: int, page_size: int) -> dict:
 
 
 def recent_trades(db: Session, limit: int = 10) -> list[TradeSummary]:
-    filters = TradeFilter(page=1, page_size=limit, sort_by="disclosure_date", sort_order="desc")
-    items, _ = list_trades(db, filters)
-    return items
+    """Fetch recent trades without running an unnecessary COUNT query."""
+    q = (
+        db.query(Trade)
+        .join(Individual)
+        .join(Asset)
+        .options(
+            joinedload(Trade.individual).joinedload(Individual.organization),
+            joinedload(Trade.asset).joinedload(Asset.sector),
+        )
+        .order_by(desc(Trade.disclosure_date))
+        .limit(limit)
+    )
+    trades = q.all()
+    return [_trade_to_summary(t) for t in trades]
 
 
 def largest_trades(db: Session, limit: int = 5) -> list[TradeSummary]:
@@ -149,4 +159,24 @@ def trades_last_n_days(db: Session, days: int = 7) -> int:
 
 def make_source_hash(individual_id: int, ticker: str, tx_date: date, tx_type: str, amount_min) -> str:
     raw = f"{individual_id}:{ticker}:{tx_date}:{tx_type}:{amount_min}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:32]
+
+
+def make_source_fingerprint(
+    source_system: str,
+    individual_slug: str,
+    ticker: str,
+    tx_date: date,
+    tx_type: str,
+    amount_min: int | None,
+    filing_external_id: str | None = None,
+) -> str:
+    """Deterministic fingerprint for deduplication across sync runs.
+    Uses source_system + filing_external_id when available for stable identity.
+    Falls back to content-based hash for sources without stable IDs.
+    """
+    if filing_external_id:
+        raw = f"{source_system}:{filing_external_id}:{ticker}:{tx_date}:{tx_type}:{amount_min}"
+    else:
+        raw = f"{source_system}:{individual_slug}:{ticker}:{tx_date}:{tx_type}:{amount_min}"
     return hashlib.sha256(raw.encode()).hexdigest()[:32]

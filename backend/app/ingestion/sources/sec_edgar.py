@@ -63,11 +63,15 @@ class SecEdgarSource:
         cik, default_ticker, company_name = self.insider_map[individual_slug]
         cik_padded = cik.zfill(10)
 
-        self._throttle()
-        with self._client() as client:
-            resp = client.get(SUBMISSIONS_URL.format(cik=cik_padded))
-            resp.raise_for_status()
-            data = resp.json()
+        try:
+            self._throttle()
+            with self._client() as client:
+                resp = client.get(SUBMISSIONS_URL.format(cik=cik_padded))
+                resp.raise_for_status()
+                data = resp.json()
+        except Exception as e:
+            logger.error("SEC EDGAR fetch failed for %s: %s", individual_slug, e)
+            return []
 
         recent = data.get("filings", {}).get("recent", {})
         forms = recent.get("form", [])

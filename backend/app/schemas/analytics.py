@@ -1,16 +1,4 @@
-from decimal import Decimal
-
 from pydantic import BaseModel
-
-
-class LeaderboardEntry(BaseModel):
-    rank: int
-    individual_id: int
-    slug: str
-    full_name: str
-    person_type: str
-    metric_value: float
-    metric_label: str
 
 
 class TransparencyRanking(BaseModel):
@@ -28,7 +16,6 @@ class SectorAnalytics(BaseModel):
     total_estimated_value: float
     buy_count: int
     sell_count: int
-    avg_return_30d: float | None
 
 
 class LagAnalytics(BaseModel):
@@ -47,7 +34,45 @@ class AnalyticsOverview(BaseModel):
     avg_disclosure_lag_days: float
     recent_trade_count_7d: int
     top_sector: str | None
-    performance_leaderboard: list[LeaderboardEntry]
     transparency_rankings: list[TransparencyRanking]
     sector_breakdown: list[SectorAnalytics]
     lag_summary: list[LagAnalytics]
+
+
+class HighConfidenceExposure(BaseModel):
+    individual_id: int
+    slug: str
+    full_name: str
+    ticker: str
+    company_name: str
+    confidence_score: int
+    status: str
+    last_activity: str | None
+    buy_count: int
+    sell_count: int
+
+
+class HighConfidenceResponse(BaseModel):
+    positions: list[HighConfidenceExposure]
+    total_count: int
+
+
+class ConfidenceBucket(BaseModel):
+    range_label: str
+    count: int
+
+
+class ConfidenceDistribution(BaseModel):
+    buckets: list[ConfidenceBucket]
+    total_positions: int
+
+
+class LagBucket(BaseModel):
+    range_label: str
+    count: int
+    percentage: float
+
+
+class LagDistribution(BaseModel):
+    buckets: list[LagBucket]
+    total_trades: int

@@ -1,0 +1,10 @@
+[Unit]
+Description=StockTracker Incremental Sync
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/mnt/c/Users/chromeworld/Desktop/StockTracker/backend
+ExecStart=/usr/bin/python3 -m scripts.sync_live --source capitol --incremental --max-pages 50
+StandardOutput=journal
+StandardError=journal

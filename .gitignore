@@ -10,6 +10,24 @@ dist/
 build/
 *.egg-info/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 pgdata/
 .DS_Store
 *.log
+
+# Generated build artifacts
+frontend/tsconfig.tsbuildinfo
+
+# Generated reports (not production)
+backend/audit_report.json
+backend/review_dataset.json
+
+# Empty database placeholders
+disclosure.db
+backend/stocktracker.db
+
+# Temporary investigation notes
+.opencode/plans/*.md

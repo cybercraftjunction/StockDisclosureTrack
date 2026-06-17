@@ -1,41 +1,39 @@
+"use client";
+
 import { cn } from "@/lib/utils";
 
-type ButtonVariant = "primary" | "secondary" | "ghost";
-type ButtonSize = "sm" | "md";
-
-const variantStyles: Record<ButtonVariant, string> = {
+const variants = {
   primary:
-    "bg-terminal-accent text-white hover:opacity-90 shadow-sm border border-transparent hover:shadow-neon-accent-strong transition-shadow duration-300",
+    "bg-terminal-accent text-white border-terminal-accent hover:bg-terminal-accent/90 hover:shadow-neon-accent-strong",
   secondary:
-    "bg-terminal-panel border border-terminal-border text-terminal-text hover:bg-terminal-panel-elevated hover:shadow-neon-accent transition-shadow duration-300",
+    "bg-terminal-panel text-terminal-text border-terminal-border hover:bg-terminal-panel-elevated hover:shadow-neon-accent",
   ghost:
-    "border border-transparent text-terminal-muted hover:text-terminal-text hover:bg-terminal-accent-muted/40",
-};
-
-const sizeStyles: Record<ButtonSize, string> = {
-  sm: "px-3 py-1.5 text-xs",
-  md: "px-4 py-2 text-sm",
+    "bg-transparent text-terminal-text border-transparent hover:bg-terminal-accent-muted",
+  neon:
+    "bg-terminal-accent/10 text-terminal-accent border-terminal-accent/30 backdrop-blur-sm hover:bg-terminal-accent/20 hover:shadow-neon-accent-strong",
+  glass:
+    "bg-terminal-panel/40 text-terminal-text border-terminal-border/40 backdrop-blur-xl hover:bg-terminal-panel/60 hover:border-terminal-accent/40 hover:shadow-neon-accent",
 };
 
 export function Button({
-  children,
   className,
+  children,
   variant = "primary",
-  size = "sm",
   type = "button",
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: ButtonVariant;
-  size?: ButtonSize;
-}) {
+}: {
+  className?: string;
+  children: React.ReactNode;
+  variant?: keyof typeof variants;
+  type?: "button" | "submit" | "reset";
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-dt font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none",
-        variantStyles[variant],
-        sizeStyles[size],
-        className
+        "inline-flex items-center justify-center gap-1.5 rounded-dt border px-3 py-1.5 text-xs font-medium transition-all duration-300",
+        variants[variant],
+        className,
       )}
       {...props}
     >

@@ -4,12 +4,16 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.analytics.lag import transparency_score_from_lag
-from app.analytics.win_rate import win_rate
-from app.models.entities import Asset, Individual, Sector, Trade, TradePerformance, TransactionType
+from app.models.entities import Asset, Individual, InferredPosition, Sector, Trade, TransactionType
 from app.schemas.analytics import (
     AnalyticsOverview,
+    ConfidenceBucket,
+    ConfidenceDistribution,
+    HighConfidenceExposure,
+    HighConfidenceResponse,
     LagAnalytics,
-    LeaderboardEntry,
+    LagBucket,
+    LagDistribution,
     SectorAnalytics,
     TransparencyRanking,
 )
@@ -41,42 +45,11 @@ def build_analytics_overview(db: Session) -> AnalyticsOverview:
         avg_disclosure_lag_days=round(float(avg_lag), 2),
         recent_trade_count_7d=recent_7d,
         top_sector=top_sector,
-        performance_leaderboard=_performance_leaderboard(db),
         transparency_rankings=_transparency_rankings(db),
         sector_breakdown=_sector_breakdown(db),
         lag_summary=_lag_summary(db),
     )
 
-
-def _performance_leaderboard(db: Session, limit: int = 10) -> list[LeaderboardEntry]:
-    rows = (
-        db.query(
-            Individual.id,
-            Individual.slug,
-            Individual.full_name,
-            Individual.person_type,
-            func.avg(TradePerformance.return_30d).label("avg_return"),
-        )
-        .join(Trade, Trade.individual_id == Individual.id)
-        .join(TradePerformance, TradePerformance.trade_id == Trade.id)
-        .filter(TradePerformance.return_30d.isnot(None))
-        .group_by(Individual.id)
-        .order_by(func.avg(TradePerformance.return_30d).desc())
-        .limit(limit)
-        .all()
-    )
-    return [
-        LeaderboardEntry(
-            rank=i + 1,
-            individual_id=r.id,
-            slug=r.slug,
-            full_name=r.full_name,
-            person_type=r.person_type.value,
-            metric_value=round(float(r.avg_return), 2),
-            metric_label="Avg 30d Return %",
-        )
-        for i, r in enumerate(rows)
-    ]
 
 
 def _transparency_rankings(db: Session, limit: int = 10) -> list[TransparencyRanking]:
@@ -117,14 +90,6 @@ def _sector_breakdown(db: Session) -> list[SectorAnalytics]:
     )
     result = []
     for name, count, total_val, buys, sells in rows:
-        avg_ret = (
-            db.query(func.avg(TradePerformance.return_30d))
-            .join(Trade, TradePerformance.trade_id == Trade.id)
-            .join(Asset, Trade.asset_id == Asset.id)
-            .join(Sector, Asset.sector_id == Sector.id)
-            .filter(Sector.name == name)
-            .scalar()
-        )
         result.append(
             SectorAnalytics(
                 sector=name,
@@ -132,7 +97,6 @@ def _sector_breakdown(db: Session) -> list[SectorAnalytics]:
                 total_estimated_value=float(total_val),
                 buy_count=int(buys or 0),
                 sell_count=int(sells or 0),
-                avg_return_30d=round(float(avg_ret), 2) if avg_ret else None,
             )
         )
     return sorted(result, key=lambda x: x.trade_count, reverse=True)
@@ -195,17 +159,103 @@ def refresh_individual_metrics(db: Session, individual_id: int) -> None:
         ind.avg_disclosure_lag_days = round(avg_lag, 2)
         ind.transparency_score = transparency_score_from_lag(avg_lag)
 
-    flat_returns = [
-        float(p.return_30d)
-        for p in db.query(TradePerformance)
-        .join(Trade)
-        .filter(
-            Trade.individual_id == individual_id,
-            TradePerformance.return_30d.isnot(None),
-        )
-        .all()
-    ]
-    wr = win_rate(flat_returns)
-    if wr is not None:
-        ind.win_rate = wr
     db.commit()
+
+
+def build_high_confidence_exposures(db: Session, limit: int = 20) -> HighConfidenceResponse:
+    """Build high conviction exposure signals for the homepage."""
+    positions = (
+        db.query(InferredPosition)
+        .filter(
+            InferredPosition.confidence_score >= 70,
+            InferredPosition.status.in_(["VERY_LIKELY_ACTIVE", "LIKELY_ACTIVE"]),
+        )
+        .order_by(InferredPosition.confidence_score.desc())
+        .limit(limit)
+        .all()
+    )
+
+    result = []
+    for pos in positions:
+        individual = db.query(Individual).filter(Individual.id == pos.politician_id).first()
+        if not individual:
+            continue
+        result.append(
+            HighConfidenceExposure(
+                individual_id=individual.id,
+                slug=individual.slug,
+                full_name=individual.full_name,
+                ticker=pos.ticker,
+                company_name=pos.company_name,
+                confidence_score=pos.confidence_score,
+                status=pos.status,
+                last_activity=pos.last_seen.isoformat() if pos.last_seen else None,
+                buy_count=pos.buy_count,
+                sell_count=pos.sell_count,
+            )
+        )
+
+    return HighConfidenceResponse(positions=result, total_count=len(result))
+
+
+def build_confidence_distribution(db: Session) -> ConfidenceDistribution:
+    """Build confidence distribution histogram for analytics page."""
+    buckets_config = [
+        ("0-20", 0, 20),
+        ("21-40", 21, 40),
+        ("41-60", 41, 60),
+        ("61-80", 61, 80),
+        ("81-100", 81, 100),
+    ]
+
+    buckets = []
+    for label, min_val, max_val in buckets_config:
+        count = (
+            db.query(func.count(InferredPosition.id))
+            .filter(
+                InferredPosition.confidence_score >= min_val,
+                InferredPosition.confidence_score <= max_val,
+            )
+            .scalar()
+            or 0
+        )
+        buckets.append(ConfidenceBucket(range_label=label, count=count))
+
+    total_positions = db.query(func.count(InferredPosition.id)).scalar() or 0
+
+    return ConfidenceDistribution(buckets=buckets, total_positions=total_positions)
+
+
+def build_lag_distribution(db: Session) -> LagDistribution:
+    """Build disclosure lag distribution histogram for analytics page."""
+    buckets_config = [
+        ("0-7 days", 0, 7),
+        ("8-14 days", 8, 14),
+        ("15-30 days", 15, 30),
+        ("31-45 days", 31, 45),
+        ("45+ days", 46, 9999),
+    ]
+
+    total_trades = (
+        db.query(func.count(Trade.id))
+        .filter(Trade.disclosure_lag_days.isnot(None))
+        .scalar()
+        or 0
+    )
+
+    buckets = []
+    for label, min_val, max_val in buckets_config:
+        count = (
+            db.query(func.count(Trade.id))
+            .filter(
+                Trade.disclosure_lag_days >= min_val,
+                Trade.disclosure_lag_days <= max_val,
+                Trade.disclosure_lag_days.isnot(None),
+            )
+            .scalar()
+            or 0
+        )
+        percentage = round((count / total_trades * 100), 1) if total_trades > 0 else 0.0
+        buckets.append(LagBucket(range_label=label, count=count, percentage=percentage))
+
+    return LagDistribution(buckets=buckets, total_trades=total_trades)

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectorChart } from "@/components/charts/sector-chart";
-import { getAnalytics, formatPct } from "@/lib/api";
+import { getAnalytics, getConfidenceDistribution, getLagDistribution } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { LagBar } from "@/components/ui/lag-bar";
 import { sectorColor } from "@/lib/sector-colors";
@@ -23,23 +23,58 @@ function AnalyticsTable({
   );
 }
 
+function ConfidenceBar({ count, max }: { count: number; max: number }) {
+  const pct = max > 0 ? (count / max) * 100 : 0;
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-2 w-24 rounded-dt bg-terminal-border/30 overflow-hidden">
+        <div
+          className="h-full rounded-dt bg-terminal-accent transition-all duration-500"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <span className="font-mono tabular-nums text-terminal-muted">{count}</span>
+    </div>
+  );
+}
+
+function LagBarChart({ percentage }: { percentage: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-2 w-24 rounded-dt bg-terminal-border/30 overflow-hidden">
+        <div
+          className="h-full rounded-dt bg-terminal-violet transition-all duration-500"
+          style={{ width: `${percentage}%` }}
+        />
+      </div>
+      <span className="font-mono tabular-nums text-terminal-muted">{percentage}%</span>
+    </div>
+  );
+}
+
 export default async function AnalyticsPage() {
-  const data = await getAnalytics();
+  const [data, confidenceDist, lagDist] = await Promise.all([
+    getAnalytics(),
+    getConfidenceDistribution(),
+    getLagDistribution(),
+  ]);
 
   const sectorChart = data.sector_breakdown.map((s) => ({
     sector: s.sector,
     trade_count: s.trade_count,
   }));
 
+  const maxConfidenceCount = Math.max(...confidenceDist.buckets.map((b) => b.count));
+
   return (
     <div className="dt-page">
       <PageHeader
         title="Analytics"
-        description="Transparency rankings, performance, sector concentration, and disclosure lag"
+        description="Transparency rankings, confidence distribution, and disclosure lag"
       />
 
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
-        <Card title="Transparency Rankings">
+        <Card title="Transparency Rankings" delay={0.1} glowColor="cyan">
           <AnalyticsTable>
             <thead>
               <tr>
@@ -73,45 +108,26 @@ export default async function AnalyticsPage() {
           </AnalyticsTable>
         </Card>
 
-        <Card title="Performance Leaderboard (30d)">
-          <AnalyticsTable>
-            <thead>
-              <tr>
-                <th className="py-2 w-8">#</th>
-                <th className="py-2 pr-4">Name</th>
-                <th className="py-2 text-right">Return</th>
-              </tr>
-            </thead>
-            <tbody className="font-mono">
-              {data.performance_leaderboard.map((e) => (
-                <tr key={e.slug} className="transition-all duration-300 hover:bg-terminal-accent-muted/10 hover:shadow-neon-accent">
-                  <td className="text-terminal-muted">{e.rank}</td>
-                  <td>
-                    <Link
-                      href={`/people/${e.slug}`}
-                      className="font-sans text-sm font-medium text-terminal-accent transition-all duration-300 hover:text-terminal-accent/80 hover:underline"
-                    >
-                      {e.full_name}
-                    </Link>
-                  </td>
-                  <td
-                    className={cn(
-                      "text-right tabular-nums",
-                      e.metric_value >= 0 ? "text-terminal-green" : "text-terminal-red"
-                    )}
-                  >
-                    {e.metric_value >= 0 ? "+" : ""}
-                    {e.metric_value}%
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </AnalyticsTable>
+        <Card title="Confidence Distribution" delay={0.15} glowColor="violet">
+          <p className="px-4 pt-1 pb-2 text-2xs text-terminal-muted">
+            Distribution of {confidenceDist.total_positions} inferred positions by confidence level
+          </p>
+          <div className="px-4 pb-4 space-y-3">
+            {confidenceDist.buckets.map((bucket) => (
+              <div key={bucket.range_label} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-mono text-terminal-text">{bucket.range_label}</span>
+                  <span className="font-mono tabular-nums text-terminal-muted">{bucket.count} positions</span>
+                </div>
+                <ConfidenceBar count={bucket.count} max={maxConfidenceCount} />
+              </div>
+            ))}
+          </div>
         </Card>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
-        <Card title="Sector Analytics">
+        <Card title="Sector Analytics" delay={0.2}>
           <SectorChart data={sectorChart} />
           <div className="mt-4 space-y-2 border-t border-terminal-border pt-4">
             {data.sector_breakdown.map((s) => (
@@ -126,43 +142,33 @@ export default async function AnalyticsPage() {
                 </span>
                 <span className="text-terminal-muted">
                   {s.trade_count} trades · {s.buy_count}B / {s.sell_count}S
-                  {s.avg_return_30d != null && ` · ${formatPct(s.avg_return_30d)} avg`}
                 </span>
               </div>
             ))}
           </div>
         </Card>
 
-        <Card title="Disclosure Lag">
-          <AnalyticsTable>
-            <thead>
-              <tr>
-                <th className="py-2 pr-4">Name</th>
-                <th className="py-2 pr-4 text-right">Avg lag</th>
-                <th className="py-2 text-right">Median</th>
-              </tr>
-            </thead>
-            <tbody className="font-mono">
-              {data.lag_summary.map((l) => (
-                <tr key={l.slug} className="transition-all duration-300 hover:bg-terminal-accent-muted/10">
-                  <td>
-                    <Link
-                      href={`/people/${l.slug}`}
-                      className="font-sans text-sm font-medium text-terminal-accent transition-all duration-300 hover:text-terminal-accent/80 hover:underline"
-                    >
-                      {l.full_name}
-                    </Link>
-                  </td>
-                  <td className="text-right">
-                    <LagBar days={l.avg_lag_days} className="ml-auto" />
-                  </td>
-                  <td className="text-right">
-                    <LagBar days={l.median_lag_days} className="ml-auto" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </AnalyticsTable>
+        <Card title="Disclosure Lag Distribution" delay={0.25} glowColor="violet">
+          <p className="px-4 pt-1 pb-2 text-2xs text-terminal-muted">
+            Distribution of {lagDist.total_trades} trades by disclosure lag
+          </p>
+          <div className="px-4 pb-4 space-y-3">
+            {lagDist.buckets.map((bucket) => (
+              <div key={bucket.range_label} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-mono text-terminal-text">{bucket.range_label}</span>
+                  <span className="font-mono tabular-nums text-terminal-muted">{bucket.count} trades</span>
+                </div>
+                <LagBarChart percentage={bucket.percentage} />
+              </div>
+            ))}
+          </div>
+          <div className="px-4 pt-3 border-t border-terminal-border">
+            <div className="flex items-center justify-between text-2xs text-terminal-muted">
+              <span>STOCK Act requires disclosure within 45 days</span>
+              <span className="font-mono">{lagDist.total_trades} total trades</span>
+            </div>
+          </div>
         </Card>
       </div>
     </div>

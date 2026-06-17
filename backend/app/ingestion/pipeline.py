@@ -1,7 +1,5 @@
-import hashlib
+import json
 import logging
-from datetime import date
-from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
@@ -12,7 +10,6 @@ from app.models.entities import (
     Filing,
     Individual,
     MarketCapCategory,
-    PersonType,
     PriceHistory,
     Sector,
     Trade,
@@ -20,7 +17,10 @@ from app.models.entities import (
     TransactionType,
 )
 from app.services.analytics_service import refresh_individual_metrics
-from app.services.trade_service import make_source_hash
+from app.services.position_inference_engine import PositionInferenceEngine
+from app.services.sector_enrichment import lookup_sector_with_fallback
+from app.services.trade_service import make_source_hash, make_source_fingerprint
+from app.services.matching_engine import make_candidate_fingerprint
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,11 @@ class IngestionPipeline:
     ) -> Asset:
         ticker = ticker.upper().strip()
         asset = self.db.query(Asset).filter(Asset.ticker == ticker).first()
+
+        # Enrich sector from local mapping or Yahoo Finance if not provided
+        if not sector_name and (asset is None or not asset.sector_id):
+            sector_name = lookup_sector_with_fallback(self.db, ticker)
+
         sector_id = None
         if sector_name:
             sector_id = self.upsert_sector(sector_name).id
@@ -61,6 +66,9 @@ class IngestionPipeline:
             )
             self.db.add(asset)
             self.db.flush()
+        elif sector_id and not asset.sector_id:
+            # Backfill sector for existing assets that lack it
+            asset.sector_id = sector_id
         return asset
 
     def ingest_trade_record(self, record: dict) -> Trade | None:
@@ -87,18 +95,27 @@ class IngestionPipeline:
         source_hash = make_source_hash(
             individual.id, asset.ticker, tx_date, tx_type.value, amount_min
         )
+        source_fingerprint = make_source_fingerprint(
+            source_system=record.get("source", ""),
+            individual_slug=record["individual_slug"],
+            ticker=asset.ticker,
+            tx_date=tx_date,
+            tx_type=tx_type.value,
+            amount_min=amount_min,
+            filing_external_id=record.get("filing_external_id"),
+        )
 
         existing = (
             self.db.query(Trade)
             .filter(
                 Trade.individual_id == individual.id,
-                Trade.source_hash == source_hash,
+                Trade.source_fingerprint == source_fingerprint,
             )
             .first()
         )
         if existing:
             logger.debug("Duplicate trade skipped: %s", source_hash)
-            return existing
+            return None
 
         filing = None
         if record.get("filing_external_id"):
@@ -106,13 +123,16 @@ class IngestionPipeline:
                 Filing.external_id == record["filing_external_id"]
             ).first()
             if not filing:
+                raw = record.get("raw_payload")
+                if isinstance(raw, dict):
+                    raw = json.dumps(raw)
                 filing = Filing(
                     external_id=record["filing_external_id"],
                     filing_type=record.get("filing_type", "PTR"),
                     source=record.get("source", "congress"),
                     source_url=record.get("source_url"),
                     filed_at=disc_date,
-                    raw_payload=record.get("raw_payload"),
+                    raw_payload=raw,
                 )
                 self.db.add(filing)
                 self.db.flush()
@@ -131,12 +151,57 @@ class IngestionPipeline:
             disclosure_lag_days=lag,
             source_url=record.get("source_url"),
             source_hash=source_hash,
+            source_fingerprint=source_fingerprint,
             is_anomaly=record.get("is_anomaly", False),
+            # Denormalized disclosure fields
+            politician_slug=record.get("individual_slug"),
+            politician_name=record.get("full_name"),
+            asset_name=record.get("company_name"),
+            source_system=record.get("source"),
         )
+
+        # Canonicalization: compute candidate fingerprint and link to canonical group
+        candidate_fp = make_candidate_fingerprint(
+            individual_slug=record["individual_slug"],
+            ticker=asset.ticker,
+            tx_date=tx_date,
+            tx_type=tx_type.value,
+            amount_min=amount_min,
+        )
+        trade.candidate_fingerprint = candidate_fp
+
+        existing_canonical = (
+            self.db.query(Trade)
+            .filter(
+                Trade.candidate_fingerprint == candidate_fp,
+                Trade.canonical_trade_id.is_(None),
+            )
+            .first()
+        )
+        if existing_canonical:
+            trade.canonical_trade_id = existing_canonical.id
+        else:
+            trade.canonical_trade_id = None
+
         self.db.add(trade)
         self.db.flush()
         self._compute_performance(trade)
         refresh_individual_metrics(self.db, individual.id)
+        # Trigger position inference for this politician
+        try:
+            engine = PositionInferenceEngine(self.db)
+            engine.infer_positions_for_ticker(
+                politician_id=individual.id,
+                ticker=asset.ticker,
+                company_name=asset.company_name,
+            )
+        except Exception:
+            logger.warning(
+                "Position inference failed for %s/%s",
+                individual.slug,
+                asset.ticker,
+                exc_info=True,
+            )
         return trade
 
     def _compute_performance(self, trade: Trade) -> None:
